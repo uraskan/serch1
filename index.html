@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>إدارة بيانات الاستمارات</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Cairo', sans-serif; background: #f0f4f8; margin:0; padding:20px; }
+    .container { max-width:700px; margin:30px auto; background:white; padding:20px; border-radius:8px; box-shadow:0 0 15px rgba(0,0,0,0.1); }
+    h2 { text-align:center; color:#3a5068; margin-bottom:20px; }
+    form { display:grid; grid-template-columns:1fr 1fr; gap:15px 20px; margin-bottom:25px; }
+    label { font-weight:600; color:#3a5068; align-self:center; }
+    input, select { padding:8px; font-size:15px; border:1px solid #ccc; border-radius:5px; width:100%; }
+    button.submit { grid-column:span 2; background:#3a5068; color:white; padding:10px; border:none; border-radius:6px; cursor:pointer; }
+    button.submit:hover { background:#2a3e5c; }
+    table { width:100%; border-collapse:collapse; margin-top:10px; }
+    th, td { padding:10px; border:1px solid #ddd; text-align:center; font-size:14px; }
+    th { background:#3a5068; color:white; }
+    button.edit, button.delete { padding:5px 10px; border:none; border-radius:4px; color:white; font-weight:bold; cursor:pointer; margin:0 3px; }
+    button.edit { background:#0277bd; } button.edit:hover { background:#025f8c; }
+    button.delete { background:#c62828; } button.delete:hover { background:#8b1c1c; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>إدارة بيانات الاستمارات</h2>
+    <form id="dataForm">
+      <label>1. الاسم الكامل</label><input type="text" id="fullName" />
+      <label>2. رقم الاستمارة</label><input type="text" id="formId" />
+      <label>3. عدد النقاط</label><input type="number" id="points" min="0" />
+      <label>4. حالة الطلب</label>
+      <select id="status"><option value="">--اختر--</option><option value="الطلب مكتمل">الطلب مكتمل</option><option value="قيد التدقيق">قيد التدقيق</option></select>
+      <button type="submit" class="submit">إضافة / تحديث</button>
+    </form>
+    <table id="dataTable">
+      <thead><tr><th>الاسم</th><th>رقم الاستمارة</th><th>النقاط</th><th>الحالة</th><th>الإجراءات</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-app.js";
+    import { getFirestore, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, getDoc } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "...", authDomain: "...",
+      projectId: "serch-bc354",
+      storageBucket: "serch-bc354.appspot.com",
+      messagingSenderId: "...", appId: "...", measurementId: "..."
+    };
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const colRef = collection(db, "forms");
+
+    const form = document.getElementById("dataForm");
+    const fullNameInput = document.getElementById("fullName");
+    const formIdInput   = document.getElementById("formId");
+    const pointsInput   = document.getElementById("points");
+    const statusSelect  = document.getElementById("status");
+    const tableBody     = document.querySelector("#dataTable tbody");
+
+    let editRef = null;
+
+    async function fetchAndRender(){
+      const snap = await getDocs(colRef);
+      tableBody.innerHTML = "";
+      snap.forEach(d=>{
+        const data = d.data();
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${data.fullName||""}</td>
+          <td>${data.formId||""}</td>
+          <td>${data.points??""}</td>
+          <td>${data.status||""}</td>
+          <td>
+            <button class="edit" data-id="${d.id}">تعديل</button>
+            <button class="delete" data-id="${d.id}">حذف</button>
+          </td>`;
+        tableBody.appendChild(tr);
+      });
+      attachButtons();
+    }
+
+    function attachButtons(){
+      tableBody.querySelectorAll(".edit").forEach(btn=>{
+        btn.onclick = async ()=>{
+          const docRef = doc(db, "forms", btn.dataset.id);
+          const snap = await getDoc(docRef);
+          const data = snap.data();
+          fullNameInput.value = data.fullName||"";
+          formIdInput.value   = data.formId||"";
+          pointsInput.value   = data.points ?? "";
+          statusSelect.value  = data.status||"";
+          editRef = docRef;
+          form.scrollIntoView({behavior:"smooth"});
+        };
+      });
+      tableBody.querySelectorAll(".delete").forEach(btn=>{
+        btn.onclick = async ()=>{
+          if(confirm("هل تريد حذف هذا السجل؟")){
+            await deleteDoc(doc(db, "forms", btn.dataset.id));
+            fetchAndRender();
+          }
+        };
+      });
+    }
+
+    form.addEventListener("submit", async e=>{
+      e.preventDefault();
+      const obj = {
+        fullName: fullNameInput.value.trim(),
+        formId: formIdInput.value.trim(),
+        points: pointsInput.value ? Number(pointsInput.value) : null,
+        status: statusSelect.value
+      };
+      if(editRef){
+        await updateDoc(editRef, obj);
+        editRef = null;
+      } else {
+        await addDoc(colRef, obj);
+      }
+      form.reset();
+      fetchAndRender();
+    });
+
+    fetchAndRender();
+  </script>
+</body>
+</html>
